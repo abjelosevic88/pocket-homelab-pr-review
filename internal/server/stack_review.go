@@ -202,8 +202,8 @@ func (s *Server) handleStackAdd(w http.ResponseWriter, r *http.Request) {
 		if it.State == "merged" {
 			continue
 		}
-		if last, err := s.store.LatestWalk(ctx, uid, np.ID); err != nil || last.HeadSHA != np.HeadSHA || last.Status == store.WalkFailed {
-			if _, err := s.queueWalk(ctx, uid, np); err == nil {
+		if last, err := s.store.LatestWalk(ctx, uid, np.ID); err != nil || last.HeadSHA != np.HeadSHA || last.Status == store.WalkFailed || last.Status == store.WalkNeedsKey {
+			if _, err := s.queueWalk(ctx, uid, np, store.WalkByPerson); err == nil {
 				walks++
 			}
 		}

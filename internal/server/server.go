@@ -38,6 +38,8 @@ type Server struct {
 	walkQ    chan int64 // walkthrough ids to make
 	walkMu   sync.Mutex
 	walkBusy map[int64]bool // pull ids with a walkthrough being made
+	keyMu    sync.Mutex
+	keys     map[int64]keyState // per person: an Anthropic API key in Pocket AI?
 	syncMu   sync.Mutex
 	syncing  map[int64]bool // people whose list is syncing now
 

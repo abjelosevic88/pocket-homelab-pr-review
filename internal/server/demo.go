@@ -640,7 +640,7 @@ func (s *Server) seedDemo(ctx context.Context, owner int64) error {
 		if err := s.store.SavePull(ctx, p); err != nil {
 			return err
 		}
-		w, err := s.store.CreateWalk(ctx, owner, p.ID, p.HeadSHA, p.BaseSHA)
+		w, err := s.store.CreateWalk(ctx, owner, p.ID, p.HeadSHA, p.BaseSHA, store.WalkByPerson)
 		if err != nil {
 			return err
 		}

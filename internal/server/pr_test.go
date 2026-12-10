@@ -105,6 +105,11 @@ type tester struct {
 }
 
 func newTester(t *testing.T, opts ...func(*config.Config)) (*tester, *fakeGitHub) {
+	return newTesterWith(t, nil, opts...)
+}
+
+// newTesterWith runs before on the server before it starts (fakes to plug in).
+func newTesterWith(t *testing.T, before func(*Server), opts ...func(*config.Config)) (*tester, *fakeGitHub) {
 	gh := newFakeGitHub(t)
 	dir := t.TempDir()
 	cfg := testConfig(dir)
@@ -115,6 +120,9 @@ func newTester(t *testing.T, opts ...func(*config.Config)) (*tester, *fakeGitHub
 	s := New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	s.ghBase = gh.URL
 	s.testAI = nil
+	if before != nil {
+		before(s)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	if err := s.Bootstrap(ctx); err != nil {

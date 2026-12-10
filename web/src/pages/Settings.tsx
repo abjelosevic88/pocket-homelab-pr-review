@@ -157,6 +157,7 @@ function GitHubTab() {
 
 function WalkTab() {
   const { f, setF, save, busy, isAdmin } = useSettingsForm()
+  const { data: auto } = useAsync(() => api.get<{ paused: boolean; setup_url: string }>(`${V1}/ai/auto`), [])
   if (!f) return <Loading />
   return (
     <div className="stack loose">
@@ -164,6 +165,16 @@ function WalkTab() {
         <SettingRow title="By themselves for" help="New commits make a new walkthrough too (at most every 30 minutes); you can always make one by hand.">
           <Segmented size="sm" value={f.auto_walk} onChange={v => setF({ ...f, auto_walk: v })} options={[{ value: 'requested', label: 'Asked to review' }, { value: 'all', label: 'Everything' }, { value: 'off', label: 'Only by hand' }]} />
         </SettingRow>
+        {auto?.paused && f.auto_walk !== 'off' && (
+          <div className="callout warn">
+            <Icon name="key" size={15} />
+            <div>
+              Automatic walkthroughs are paused until you add an Anthropic API key in Pocket AI.{' '}
+              {auto.setup_url && <><a href={auto.setup_url} target="_blank" rel="noreferrer">Set it up →</a>{' '}</>}
+              Making one by hand still works.
+            </div>
+          </div>
+        )}
         <SettingRow title="Language" help="Of the sentences and the overview. Empty = English."><input value={f.walk_language} onChange={e => setF({ ...f, walk_language: e.target.value })} placeholder="English" className="set-short" /></SettingRow>
         <SettingRow title="Hints for the order" stack help={<>How your codebases are put together, in plain words — the AI follows them, e.g. “migrations are in packages/db/migrations; the chatbot's tools live in apps/chatbot/*.yaml and come after the routes”. A repository can also have its own <code>.pocket/review.yml</code> (see the README).</>}>
           <textarea rows={4} value={f.walk_hints} onChange={e => setF({ ...f, walk_hints: e.target.value })} />

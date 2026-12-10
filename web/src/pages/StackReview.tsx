@@ -49,7 +49,7 @@ export default function StackReview() {
   if (!page.stack || members.length < 2) return <Empty icon="layers" title="Not in a stack">{page.error || 'This pull request does not build on another one, and none builds on it.'}</Empty>
 
   const live = members.filter(m => m.state !== 'closed')
-  const missing = live.filter(m => m.state === 'open' && (!m.local_id || !m.walkthrough || m.walkthrough.stale || m.walkthrough.status === 'failed'))
+  const missing = live.filter(m => m.state === 'open' && (!m.local_id || !m.walkthrough || m.walkthrough.stale || m.walkthrough.status === 'failed' || m.walkthrough.status === 'needs_key'))
   const ready = live.filter(m => m.state !== 'open' || (m.walkthrough && m.walkthrough.units > 0)).length === live.length
   const next = members.find(m => m.state === 'open' && !reviewedNow(m))
   const addAll = async () => {

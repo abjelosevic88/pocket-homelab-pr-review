@@ -131,7 +131,7 @@ export default function Pull() {
     const t = setInterval(async () => {
       try {
         const s = await api.get<{ status: string; progress: string }>(`${V1}/pulls/${id}/walkthroughs/${building.id}/status`)
-        if (s.status === 'ready' || s.status === 'failed') { load(); announceChange() } else setPage(p => p && p.building ? { ...p, building: { ...p.building, status: s.status as 'working', progress: s.progress } } : p)
+        if (s.status === 'ready' || s.status === 'failed' || s.status === 'needs_key') { load(); announceChange() } else setPage(p => p && p.building ? { ...p, building: { ...p.building, status: s.status as 'working', progress: s.progress } } : p)
       } catch { /* next time */ }
     }, 2500)
     return () => clearInterval(t)
@@ -278,6 +278,7 @@ export default function Pull() {
       </header>
 
       {building && <div className="callout info building"><Spinner size={14} /><div><b>{w ? 'Making a new walkthrough' : 'Making the walkthrough'}</b> — {building.progress || 'waiting for its turn'}. {w ? 'The one below is for an earlier commit.' : 'This takes a minute or two for a large pull request.'}</div></div>}
+      {page.building?.status === 'needs_key' && <NeedsKey setupUrl={page.building.setup_url} onMake={rewalk} />}
       {page.building?.status === 'failed' && <div className="callout warn"><Icon name="alert" size={15} /><div>The newest walkthrough failed: {page.building.error}. <button type="button" className="link-btn" onClick={rewalk}>Try again</button></div></div>}
       {stale && !building && <div className="callout warn"><Icon name="commit" size={15} /><div>There are new commits since this walkthrough (it shows <code>{short(w!.head_sha)}</code>, the pull request is at <code>{short(p.head_sha)}</code>). What you looked at stays marked unless it changed. <button type="button" className="link-btn" onClick={rewalk}>Update the walkthrough</button></div></div>}
       {!w && !building && page.building?.status !== 'failed' && <Empty icon="steps" title="No walkthrough yet"><button type="button" className="btn primary mt" onClick={rewalk}>Make the walkthrough</button></Empty>}
@@ -747,3 +748,17 @@ function AskModal({ pullId, step, onClose }: { pullId: number; step?: Step; onCl
   )
 }
 
+// NeedsKey: an automatic walkthrough waits for an Anthropic API key in Pocket
+// AI; making it by hand still works.
+function NeedsKey({ setupUrl, onMake }: { setupUrl?: string; onMake: () => void }) {
+  return (
+    <div className="callout warn">
+      <Icon name="key" size={15} />
+      <div>
+        Automatic walkthroughs need an Anthropic API key in Pocket AI.{' '}
+        {setupUrl && <><a href={setupUrl} target="_blank" rel="noreferrer">Set it up →</a>{' '}</>}
+        You can still make this one yourself: <button type="button" className="link-btn" onClick={onMake}>Make the walkthrough</button>
+      </div>
+    </div>
+  )
+}

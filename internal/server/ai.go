@@ -39,6 +39,17 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ready": cl != nil, "provider": used, "detail": why})
 }
 
+// handleAIAuto says whether automatic walkthroughs are paused for want of an
+// Anthropic API key in Pocket AI (asked afresh: the person may just have
+// added one), and where to add it.
+func (s *Server) handleAIAuto(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	uid := actorID(ctx)
+	st, _ := s.store.GetSettings(ctx, uid)
+	has, setup := s.autoKeyFor(ctx, uid, st, true)
+	writeJSON(w, http.StatusOK, map[string]any{"paused": !has, "setup_url": setup})
+}
+
 func (s *Server) handleAIModels(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	c, status := s.core.SelectAI(ctx, userFrom(ctx).Email, "pocket", false)

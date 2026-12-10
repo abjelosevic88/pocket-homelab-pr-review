@@ -122,7 +122,7 @@ func (ct *capTester) status(u *store.User, p *store.Pull, st *github.Status, ago
 func (ct *capTester) walk(u *store.User, p *store.Pull, title, tldr, at string) int64 {
 	ct.t.Helper()
 	ctx := context.Background()
-	w, err := ct.s.store.CreateWalk(ctx, u.ID, p.ID, p.HeadSHA, p.BaseSHA)
+	w, err := ct.s.store.CreateWalk(ctx, u.ID, p.ID, p.HeadSHA, p.BaseSHA, store.WalkByPerson)
 	if err != nil {
 		ct.t.Fatal(err)
 	}

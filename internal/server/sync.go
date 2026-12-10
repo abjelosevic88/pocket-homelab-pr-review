@@ -216,8 +216,20 @@ func (s *Server) doSync(ctx context.Context, uid int64) (*syncResult, error) {
 			}
 		}
 		if s.wantsAutoWalk(st, p) {
-			if q, _ := s.autoWalk(ctx, uid, p); q {
+			if q, _ := s.autoWalk(ctx, uid, st, p); q {
 				res.Queued++
+			}
+		}
+	}
+	// walkthroughs that waited for an API key are made once there is one
+	if ids, err := s.store.WaitingPulls(ctx, uid); err == nil && len(ids) > 0 {
+		if has, _ := s.autoKeyFor(ctx, uid, st, false); has {
+			for _, id := range ids {
+				if p, err := s.store.GetPull(ctx, uid, id); err == nil && s.wantsAutoWalk(st, p) {
+					if q, _ := s.autoWalk(ctx, uid, st, p); q {
+						res.Queued++
+					}
+				}
 			}
 		}
 	}
@@ -303,9 +315,12 @@ func (s *Server) wantsAutoWalk(st store.Settings, p *store.Pull) bool {
 
 // autoWalk queues a walkthrough when there is none for the head commit;
 // a pull request that keeps getting pushes waits 30 minutes between them.
-func (s *Server) autoWalk(ctx context.Context, uid int64, p *store.Pull) (bool, error) {
+// Without an Anthropic API key in Pocket AI none is started: the pull request
+// gets a walkthrough that waits for one (and says so).
+func (s *Server) autoWalk(ctx context.Context, uid int64, st store.Settings, p *store.Pull) (bool, error) {
 	last, err := s.store.LatestWalk(ctx, uid, p.ID)
-	if err == nil {
+	waiting := err == nil && last.Status == store.WalkNeedsKey
+	if err == nil && !waiting {
 		if last.HeadSHA == p.HeadSHA || last.Status == store.WalkQueued || last.Status == store.WalkWorking {
 			return false, nil
 		}
@@ -313,7 +328,14 @@ func (s *Server) autoWalk(ctx context.Context, uid int64, p *store.Pull) (bool, 
 			return false, nil
 		}
 	}
-	_, err = s.queueWalk(ctx, uid, p)
+	if has, setup := s.autoKeyFor(ctx, uid, st, false); !has {
+		if waiting {
+			return false, nil // it already says why
+		}
+		_, err := s.store.CreateWaitingWalk(ctx, uid, p.ID, p.HeadSHA, p.BaseSHA, needsKeyMsg, setup)
+		return false, err
+	}
+	_, err = s.queueWalk(ctx, uid, p, store.WalkByApp)
 	return err == nil, err
 }
 

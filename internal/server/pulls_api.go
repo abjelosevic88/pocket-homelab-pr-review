@@ -170,8 +170,8 @@ func (s *Server) handleAddPull(w http.ResponseWriter, r *http.Request) {
 	}
 	created := old == nil
 	if (in.Walk == nil || *in.Walk) && (!s.cfg.DemoData || s.demoInput(p) != nil) {
-		if last, err := s.store.LatestWalk(ctx, uid, p.ID); err != nil || last.HeadSHA != p.HeadSHA || last.Status == store.WalkFailed {
-			if _, err := s.queueWalk(ctx, uid, p); err != nil {
+		if last, err := s.store.LatestWalk(ctx, uid, p.ID); err != nil || last.HeadSHA != p.HeadSHA || last.Status == store.WalkFailed || last.Status == store.WalkNeedsKey {
+			if _, err := s.queueWalk(ctx, uid, p, store.WalkByPerson); err != nil {
 				s.fail(w, err, "walkthrough")
 				return
 			}
@@ -342,11 +342,15 @@ func (s *Server) handleGetPull(w http.ResponseWriter, r *http.Request) {
 		if latest.Status != store.WalkReady {
 			if rw, err := s.store.LatestReadyWalk(ctx, uid, p.ID); err == nil {
 				shown = rw
+			} else if latest.Status == store.WalkNeedsKey {
+				shown = nil // nothing to show yet; "building" says why
 			}
 		}
 	}
-	if latest != nil && (latest.Status == store.WalkQueued || latest.Status == store.WalkWorking || (latest.Status == store.WalkFailed && (shown == nil || shown.ID != latest.ID))) {
-		out["building"] = map[string]any{"id": latest.ID, "status": latest.Status, "progress": latest.Progress, "error": latest.Error, "head_sha": latest.HeadSHA, "created_at": latest.CreatedAt}
+	if latest != nil && (latest.Status == store.WalkQueued || latest.Status == store.WalkWorking || latest.Status == store.WalkNeedsKey ||
+		(latest.Status == store.WalkFailed && (shown == nil || shown.ID != latest.ID))) {
+		out["building"] = map[string]any{"id": latest.ID, "status": latest.Status, "progress": latest.Progress, "error": latest.Error, "head_sha": latest.HeadSHA,
+			"created_at": latest.CreatedAt, "origin": latest.Origin, "setup_url": latest.SetupURL}
 	}
 	if shown != nil {
 		out["walkthrough"] = shown
@@ -389,7 +393,7 @@ func (s *Server) handleRewalk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	wk, err := s.queueWalk(ctx, uid, p)
+	wk, err := s.queueWalk(ctx, uid, p, store.WalkByPerson)
 	if err != nil {
 		s.fail(w, err, "walkthrough")
 		return
@@ -405,7 +409,7 @@ func (s *Server) handleWalkStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": wk.ID, "status": wk.Status, "progress": wk.Progress, "error": wk.Error})
+	writeJSON(w, http.StatusOK, map[string]any{"id": wk.ID, "status": wk.Status, "progress": wk.Progress, "error": wk.Error, "setup_url": wk.SetupURL})
 }
 
 // handleWalkMarkdown is the shown walkthrough as Markdown.

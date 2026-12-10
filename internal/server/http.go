@@ -107,6 +107,7 @@ func (s *Server) Router() http.Handler {
 
 			// AI
 			r.Get("/ai/status", s.handleAIStatus)
+			r.Get("/ai/auto", s.handleAIAuto)
 			r.Get("/ai/models", s.handleAIModels)
 
 			r.Post("/integrations/test", s.handleIntegrationTest)

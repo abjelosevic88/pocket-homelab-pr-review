@@ -23,7 +23,8 @@ export type View = 'steps' | 'built' | 'files'
 export type Reason = 'requested' | 'authored' | 'reviewed' | 'added'
 
 export interface WalkBrief { id: number; status: WalkStatus; progress: string; head_sha: string; steps: number; units: number; viewed: number; stale: boolean }
-export type WalkStatus = 'queued' | 'working' | 'ready' | 'failed'
+// needs_key: an automatic walkthrough waiting for an Anthropic API key in Pocket AI
+export type WalkStatus = 'queued' | 'working' | 'ready' | 'failed' | 'needs_key'
 
 export interface Pull {
   id: number; repo: string; number: number; title: string; body: string; url: string; author: string; author_avatar: string
@@ -70,7 +71,7 @@ export type Viewed = Record<string, Record<string, string>>
 export interface PullPage {
   pull: Pull
   walkthrough?: Walkthrough
-  building?: { id: number; status: WalkStatus; progress: string; error: string; head_sha: string; created_at: string }
+  building?: { id: number; status: WalkStatus; progress: string; error: string; head_sha: string; created_at: string; origin?: 'person' | 'auto'; setup_url?: string }
   files: WFile[]
   versions: WalkVersion[]
   viewed: Viewed

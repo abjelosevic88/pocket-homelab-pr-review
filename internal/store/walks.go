@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 )
 
-const walkCols = `id, user_id, pull_id, head_sha, base_sha, status, progress, error, ai, doc, timeline, created_at, finished_at`
+const walkCols = `id, user_id, pull_id, head_sha, base_sha, status, progress, error, ai, doc, timeline, created_at, finished_at, origin, setup_url`
 
 func scanWalk(row interface{ Scan(...any) error }) (*Walkthrough, error) {
 	var w Walkthrough
 	var doc, tl string
-	if err := row.Scan(&w.ID, &w.UserID, &w.PullID, &w.HeadSHA, &w.BaseSHA, &w.Status, &w.Progress, &w.Error, &w.AI, &doc, &tl, &w.CreatedAt, &w.FinishedAt); err != nil {
+	if err := row.Scan(&w.ID, &w.UserID, &w.PullID, &w.HeadSHA, &w.BaseSHA, &w.Status, &w.Progress, &w.Error, &w.AI, &doc, &tl, &w.CreatedAt, &w.FinishedAt, &w.Origin, &w.SetupURL); err != nil {
 		return nil, notFound(err)
 	}
 	w.Doc, w.Timeline = rawJSON(doc, "{}"), rawJSON(tl, "[]")
@@ -24,10 +24,63 @@ func rawJSON(s, def string) json.RawMessage {
 	return json.RawMessage(s)
 }
 
-// CreateWalk queues a walkthrough of a pull request at its head commit.
-func (s *Store) CreateWalk(ctx context.Context, uid, pullID int64, head, base string) (*Walkthrough, error) {
-	return scanWalk(s.DB.QueryRowContext(ctx, `INSERT INTO walkthroughs (user_id, pull_id, head_sha, base_sha, status) VALUES (?, ?, ?, ?, 'queued')
-		RETURNING `+walkCols, uid, pullID, head, base))
+// CreateWalk queues a walkthrough of a pull request at its head commit;
+// origin is WalkByPerson or WalkByApp. A walkthrough still waiting for an API
+// key is replaced by it.
+func (s *Store) CreateWalk(ctx context.Context, uid, pullID int64, head, base, origin string) (*Walkthrough, error) {
+	if origin != WalkByPerson {
+		origin = WalkByApp
+	}
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM walkthroughs WHERE user_id = ? AND pull_id = ? AND status = ?`, uid, pullID, WalkNeedsKey); err != nil {
+		return nil, err
+	}
+	return scanWalk(s.DB.QueryRowContext(ctx, `INSERT INTO walkthroughs (user_id, pull_id, head_sha, base_sha, status, origin) VALUES (?, ?, ?, ?, 'queued', ?)
+		RETURNING `+walkCols, uid, pullID, head, base, origin))
+}
+
+// WaitForKey marks an automatic walkthrough as waiting for an Anthropic API
+// key in Pocket AI (msg says so, setupURL is where to add it).
+func (s *Store) WaitForKey(ctx context.Context, id int64, msg, setupURL string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE walkthroughs SET status = ?, error = ?, setup_url = ?, progress = '', finished_at = ? WHERE id = ?`,
+		WalkNeedsKey, msg, setupURL, Now(), id)
+	return err
+}
+
+// CreateWaitingWalk records an automatic walkthrough that was not started
+// because there is no API key (so the pull request says why).
+func (s *Store) CreateWaitingWalk(ctx context.Context, uid, pullID int64, head, base, msg, setupURL string) (*Walkthrough, error) {
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM walkthroughs WHERE user_id = ? AND pull_id = ? AND status = ?`, uid, pullID, WalkNeedsKey); err != nil {
+		return nil, err
+	}
+	return scanWalk(s.DB.QueryRowContext(ctx, `INSERT INTO walkthroughs (user_id, pull_id, head_sha, base_sha, status, origin, error, setup_url, finished_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+walkCols, uid, pullID, head, base, WalkNeedsKey, WalkByApp, msg, setupURL, Now()))
+}
+
+// SetWalkOrigin changes who a queued walkthrough is for (a person pressing
+// Make walkthrough while an automatic one waits for its turn).
+func (s *Store) SetWalkOrigin(ctx context.Context, id int64, origin string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE walkthroughs SET origin = ? WHERE id = ?`, origin, id)
+	return err
+}
+
+// WaitingPulls are the pull requests whose newest walkthrough waits for an
+// API key.
+func (s *Store) WaitingPulls(ctx context.Context, uid int64) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT pull_id FROM walkthroughs w WHERE user_id = ? AND status = ?
+		AND id = (SELECT MAX(id) FROM walkthroughs x WHERE x.user_id = w.user_id AND x.pull_id = w.pull_id)`, uid, WalkNeedsKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // GetWalk loads one of a person's walkthroughs.
@@ -300,7 +353,7 @@ func (s *Store) WalkHeads(ctx context.Context, uid int64) ([]WalkHead, error) {
 // WalksFinished lists a person's walkthroughs that were ready between from
 // (inclusive) and to (exclusive), RFC 3339 in UTC, oldest first.
 func (s *Store) WalksFinished(ctx context.Context, uid int64, from, to string) ([]*Walkthrough, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, user_id, pull_id, head_sha, base_sha, status, progress, error, ai, '{}', '[]', created_at, finished_at
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, user_id, pull_id, head_sha, base_sha, status, progress, error, ai, '{}', '[]', created_at, finished_at, origin, setup_url
 		FROM walkthroughs WHERE user_id = ? AND status = 'ready' AND finished_at >= ? AND finished_at < ? ORDER BY finished_at, id LIMIT 200`, uid, from, to)
 	if err != nil {
 		return nil, err

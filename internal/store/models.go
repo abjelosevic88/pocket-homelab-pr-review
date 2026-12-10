@@ -86,6 +86,9 @@ const (
 	WalkWorking = "working"
 	WalkReady   = "ready"
 	WalkFailed  = "failed"
+	// WalkNeedsKey: an automatic walkthrough Pocket AI would not make without
+	// the person's Anthropic API key (Error says so, SetupURL is where to add it).
+	WalkNeedsKey = "needs_key"
 )
 
 // Walkthrough is one pull request at one head commit, told in steps.
@@ -103,7 +106,15 @@ type Walkthrough struct {
 	Timeline   json.RawMessage `json:"timeline"`
 	CreatedAt  string          `json:"created_at"`
 	FinishedAt string          `json:"finished_at"`
+	Origin     string          `json:"origin"`              // WalkByPerson | WalkByApp
+	SetupURL   string          `json:"setup_url,omitempty"` // with WalkNeedsKey
 }
+
+// Who started a walkthrough.
+const (
+	WalkByPerson = "person"
+	WalkByApp    = "auto"
+)
 
 // WFile is one changed file of a walkthrough.
 type WFile struct {

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	core "github.com/abjelosevic88/pocket-homelab-core/sdk"
 	"github.com/abjelosevic88/pocket-homelab-pr-review/internal/github"
 	"github.com/abjelosevic88/pocket-homelab-pr-review/internal/notify"
 	"github.com/abjelosevic88/pocket-homelab-pr-review/internal/pocket"
@@ -26,16 +27,26 @@ const (
 )
 
 // queueWalk starts a walkthrough of the pull request at its head commit
-// (or returns the one already being made).
-func (s *Server) queueWalk(ctx context.Context, uid int64, p *store.Pull) (*store.Walkthrough, error) {
+// (or returns the one already being made). origin is store.WalkByPerson when
+// a person asked for it (pressed Make walkthrough, added the pull request)
+// and store.WalkByApp when the app does it by itself (the sync): Pocket AI
+// makes automatic ones only on the person's Anthropic API key.
+func (s *Server) queueWalk(ctx context.Context, uid int64, p *store.Pull, origin string) (*store.Walkthrough, error) {
 	s.walkMu.Lock()
 	if s.walkBusy[p.ID] {
 		s.walkMu.Unlock()
-		return s.store.LatestWalk(ctx, uid, p.ID)
+		w, err := s.store.LatestWalk(ctx, uid, p.ID)
+		if err == nil && origin == store.WalkByPerson && w.Origin != store.WalkByPerson && w.Status == store.WalkQueued {
+			// asked for by hand while an automatic one waits for its turn
+			if s.store.SetWalkOrigin(ctx, w.ID, store.WalkByPerson) == nil {
+				w.Origin = store.WalkByPerson
+			}
+		}
+		return w, err
 	}
 	s.walkBusy[p.ID] = true
 	s.walkMu.Unlock()
-	w, err := s.store.CreateWalk(ctx, uid, p.ID, p.HeadSHA, p.BaseSHA)
+	w, err := s.store.CreateWalk(ctx, uid, p.ID, p.HeadSHA, p.BaseSHA, origin)
 	if err != nil {
 		s.walkMu.Lock()
 		delete(s.walkBusy, p.ID)
@@ -109,6 +120,26 @@ func (s *Server) makeWalk(ctx context.Context, id int64) {
 		return
 	}
 	st, _ := s.store.GetSettings(ctx, uid)
+	auto := w.Origin != store.WalkByPerson // restarted ones without an origin count as automatic
+	var model walk.AI
+	used := ""
+	if s.testAI != nil {
+		model, used = s.testAI, "test"
+	} else if cl, how, _ := s.aiFor(ctx, uid, st); cl != nil {
+		if auto && cl.Pocket != nil {
+			if has, setup := s.autoKey(ctx, uid, func() *core.InferenceClient { return cl.Pocket }, false); !has {
+				s.waitForKey(ctx, id, setup)
+				return
+			}
+			cl.Pocket = cl.Pocket.Background()
+		}
+		model, used = cl, how
+	}
+	var guard *keyGuard
+	if auto && model != nil {
+		guard = &keyGuard{ai: model}
+		model = guard
+	}
 	lastProgress := ""
 	progress := func(t string) {
 		if t != lastProgress {
@@ -122,14 +153,13 @@ func (s *Server) makeWalk(ctx context.Context, id int64) {
 		fail(err.Error())
 		return
 	}
-	var model walk.AI
-	used := ""
-	if s.testAI != nil {
-		model, used = s.testAI, "test"
-	} else if cl, how, _ := s.aiFor(ctx, uid, st); cl != nil {
-		model, used = cl, how
-	}
 	doc, files := walk.Build(ctx, in, model, progress)
+	if k := guard.refusal(); k != nil {
+		// no Anthropic API key: wait for one instead of a walkthrough without AI
+		s.setKey(uid, false, k.SetupURL)
+		s.waitForKey(ctx, id, k.SetupURL)
+		return
+	}
 	if p.Commits > len(in.Commits) && len(in.Commits) > 0 {
 		doc.Warnings = append(doc.Warnings, fmt.Sprintf("GitHub lists only the oldest %d of the %d commits; “As it was built” shows those.", len(in.Commits), p.Commits))
 	}
