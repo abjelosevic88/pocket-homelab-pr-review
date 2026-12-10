@@ -755,7 +755,7 @@ function NeedsKey({ setupUrl, onMake }: { setupUrl?: string; onMake: () => void 
     <div className="callout warn">
       <Icon name="key" size={15} />
       <div>
-        Automatic walkthroughs need an Anthropic API key in Pocket AI.{' '}
+        Automatic walkthroughs need an AI API key in Pocket AI.{' '}
         {setupUrl && <><a href={setupUrl} target="_blank" rel="noreferrer">Set it up →</a>{' '}</>}
         You can still make this one yourself: <button type="button" className="link-btn" onClick={onMake}>Make the walkthrough</button>
       </div>

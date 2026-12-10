@@ -169,7 +169,7 @@ function WalkTab() {
           <div className="callout warn">
             <Icon name="key" size={15} />
             <div>
-              Automatic walkthroughs are paused until you add an Anthropic API key in Pocket AI.{' '}
+              Automatic walkthroughs are paused until you add an API key (Anthropic, OpenAI or Google) in Pocket AI.{' '}
               {auto.setup_url && <><a href={auto.setup_url} target="_blank" rel="noreferrer">Set it up →</a>{' '}</>}
               Making one by hand still works.
             </div>

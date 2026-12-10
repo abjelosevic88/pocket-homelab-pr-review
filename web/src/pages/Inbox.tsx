@@ -101,7 +101,7 @@ export function WalkPill({ p }: { p: Pull }) {
   const w = p.walkthrough
   if (!w) return <span className="walk-pill none">No walkthrough</span>
   if (w.status === 'queued' || w.status === 'working') return <span className="walk-pill working"><Spinner size={11} />{w.progress || 'Making the walkthrough'}</span>
-  if (w.status === 'needs_key' && !w.units) return <span className="walk-pill none" title="Automatic walkthroughs need an Anthropic API key in Pocket AI. Open the pull request to set it up or make one yourself.">Needs an API key</span>
+  if (w.status === 'needs_key' && !w.units) return <span className="walk-pill none" title="Automatic walkthroughs need an AI API key in Pocket AI. Open the pull request to set it up or make one yourself.">Needs an API key</span>
   if (w.status === 'failed' && !w.units) return <span className="walk-pill bad" title={w.progress}>Walkthrough failed</span>
   const pct = w.units ? Math.round((w.viewed / w.units) * 100) : 0
   return (

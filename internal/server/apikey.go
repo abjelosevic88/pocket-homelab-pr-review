@@ -18,7 +18,7 @@ import (
 // works.
 
 // needsKeyMsg is what a waiting walkthrough says.
-const needsKeyMsg = "Automatic walkthroughs need an Anthropic API key in Pocket AI."
+const needsKeyMsg = "Automatic walkthroughs need an AI API key in Pocket AI."
 
 // keyRecheck is how long what Pocket AI said about the key is trusted.
 const keyRecheck = 5 * time.Minute
